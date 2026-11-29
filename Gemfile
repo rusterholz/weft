@@ -5,7 +5,7 @@ source "https://rubygems.org"
 gemspec
 
 # Test-only. Weft promises that `strict: false` coerces exactly as
-# ActiveModel::Type does, and spec/weft/activemodel_parity_spec.rb checks that
+# ActiveModel::Type does, and spec/weft/resolver_activemodel_parity_spec.rb checks that
 # against the real thing rather than against a remembered table. Deliberately
 # NOT a runtime dependency: weft implements its own coercions so a standalone
 # Sinatra app pulls in nothing extra, and this is what catches the drift.
