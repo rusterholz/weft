@@ -266,6 +266,29 @@ RSpec.describe Weft::Resolver do
         expect(violations_for(:integer, "0x1f")).not_to be_empty
       end
 
+      def coerced_for(type, value)
+        klass = Class.new(Weft::Component) do
+          def self.name = "TypedProbe"
+          param :probe, type: type
+        end
+        resolver.resolution(klass, { "probe" => value }).coerced[:probe]
+      end
+
+      # An 18- or 19-digit id is ordinary (snowflake-style keys), so strict
+      # reads the whole signed 64-bit range intact, padding and sign included.
+      it "reads every whole number in the signed 64-bit range, exactly" do
+        expect(coerced_for(:integer, "9223372036854775807")).to eq(9_223_372_036_854_775_807)
+        expect(coerced_for(:integer, "-9223372036854775808")).to eq(-9_223_372_036_854_775_808)
+        expect(coerced_for(:integer, "  +1234567890123456789 ")).to eq(1_234_567_890_123_456_789)
+      end
+
+      it "refuses a whole number past the signed 64-bit range" do
+        expect(violations_for(:integer, "9223372036854775808")).not_to be_empty
+        expect(violations_for(:integer, "-9223372036854775809")).not_to be_empty
+        expect(violations_for(:integer, "1" * 40)).not_to be_empty
+        expect(violations_for(:integer, "1" * 4_000_000)).not_to be_empty
+      end
+
       it "accepts the decimal and exponent forms to_f and to_d read faithfully" do
         expect(violations_for(:float, "3.14")).to be_empty
         expect(violations_for(:float, "1e5")).to be_empty

@@ -449,7 +449,7 @@ module Weft
       # a reader only what they already wrote.
       def violation_phrase(violation)
         "#{violation.raw.inspect} for #{violation.key.inspect}, which " \
-          "#{Weft::Types.lookup(violation.type).refusal}"
+          "#{Weft::Types.lookup(violation.type).refusal_for(violation.raw)}"
       end
 
       # `required:` is the absence door; the malformation door has already had

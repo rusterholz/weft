@@ -971,6 +971,18 @@ RSpec.describe Weft::DSL::Params do
       end
     end
 
+    it "says a whole number past 64 bits does not fit, rather than that it is not one" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "OversizeProbe"
+        param :probe, type: :integer
+      end
+
+      expect { build(klass, { "probe" => "9" * 20 }) }.
+        to raise_error(Weft::InvalidParamValue, /which does not fit in a 64-bit integer/)
+      expect { build(klass, { "probe" => "wombat" }) }.
+        to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
+    end
+
     it "answers 400, since the request is unreadable rather than unacceptable" do
       klass = Class.new(Weft::Component) do
         def self.name = "StatusBuild"

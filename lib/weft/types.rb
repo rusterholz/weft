@@ -11,19 +11,20 @@ module Weft
   #
   # Weft's own six are registered at the bottom of this file, through the same
   # door an adopter's `:duration` will use. Public registration itself arrives
-  # with the rest of the `register_*` surface; until then the door is here and
-  # dogfooded rather than hypothetical.
+  # with the rest of the `register_*` surface.
   module Types
     # What weft asks a type, in the order a wire value meets them:
     #
     # * +coerce+        wire value → Ruby value, leniently. Never raises. For
-    #                   the types ActiveModel defines, this IS ActiveModel's
-    #                   answer, exactly (see the parity spec).
+    #                   the types ActiveModel defines, this is ActiveModel's
+    #                   answer, but for an integer's longer reach (see the
+    #                   parity spec).
     # * +valid+         may this value be represented at all? Consulted only
     #                   under `strict:`; a type without one constrains nothing.
     # * +strict_coerce+ optional. Only for a type whose two modes disagree
     #                   about a value rather than merely about refusing it.
-    # * +refusal+       what this type wanted, in words, for the error message.
+    # * +refusal+       what this type wanted, in words, for the error message;
+    #                   a callable when the words depend on what arrived.
     # * +classes+       what a declared `default:` may already be.
     # * +dom_segment+   optional. How a value of this type renders into a DOM
     #                   id, when the type has an opinion; nil defers to weft's
@@ -34,6 +35,7 @@ module Weft
       def represents?(value) = valid.nil? || valid.call(value)
       def permits_default?(value) = classes.any? { |klass| value.is_a?(klass) }
       def id_segment(value) = dom_segment&.call(value)
+      def refusal_for(value) = refusal.respond_to?(:call) ? refusal.call(value) : refusal
     end
 
     class << self
@@ -60,8 +62,8 @@ module Weft
     BLANK = ->(v) { v.is_a?(::String) && v.blank? }
     EMPTY = ->(v) { v == "" }
 
-    # What the numeric coercions can read *faithfully*. Deliberately narrower
-    # than Kernel#Integer and Kernel#Float, which accept forms the coercions
+    # What the numeric coercions can read *faithfully*. Narrower than
+    # Kernel#Integer and Kernel#Float, which accept forms the coercions
     # then disagree with: `Integer("0x1f")` is 31 where `"0x1f".to_i` is 0, so
     # validating with one and coercing with the other would bless a value that
     # renders as garbage — the exact fabrication strictness exists to refuse.
@@ -69,6 +71,24 @@ module Weft
     # drop the fraction.
     INTEGER_FORMAT = /\A[+-]?\d+\z/
     DECIMAL_FORMAT = /\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z/
+
+    # The signed 64-bit range, and the bytes it takes to spell any value in it
+    # (a sign and 19 digits). No integer read goes further: `to_i` on a
+    # megabyte of digits takes real time, and a query string is a stranger's.
+    # Lenient takes ActiveModel 8.1.4's shape (a byte prefix, padding counted)
+    # with room for the whole range where ActiveModel stops at 16 bytes. Strict
+    # measures before it reads, so a value it accepts is read whole.
+    INTEGER_RANGE = (-(2**63))..((2**63) - 1)
+    INTEGER_BYTES = 20
+
+    INTEGER_PREFIX = lambda do |value|
+      value.is_a?(::String) ? value.byteslice(0, INTEGER_BYTES).to_i : value.to_i
+    end
+    INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? value.strip.to_i : value.to_i }
+    INTEGER_FITS = lambda do |value|
+      digits = value.strip
+      digits.bytesize <= INTEGER_BYTES && digits.match?(INTEGER_FORMAT) && INTEGER_RANGE.cover?(digits.to_i)
+    end
 
     # Canonical 8-4-4-4-12. Identity renders a uuid-typed value with its dashes
     # intact, which is safe *because the shape is fixed* — a segment of known
@@ -82,12 +102,11 @@ module Weft
       !value.is_a?(::String) || value.blank? || value.strip.match?(pattern)
     end
 
-    # Booleans are the one type whose two modes disagree about a value rather
-    # than merely about whether to refuse it. Strict reads a closed vocabulary
+    # Booleans are where the two modes disagree most about a value rather than
+    # merely about whether to refuse it. Strict reads a closed vocabulary
     # in both directions; lenient is ActiveModel's, where the false set is
     # closed and *everything else is true* — so "no" is false under strict and
-    # true under lenient. That inversion is deliberate: lenient mode's job is to
-    # be exactly what a Rails developer already expects.
+    # true under lenient. Lenient is what a Rails developer already expects.
     BOOLEAN_TRUE = %w[true 1 t on yes y].freeze
     BOOLEAN_FALSE = %w[false 0 f off no n].freeze
     # ActiveModel::Type::Boolean::FALSE_VALUES, less the symbol entries a wire
@@ -112,9 +131,18 @@ Weft::Types.register :string,
                      classes: [String]
 
 Weft::Types.register :integer,
-                     coerce: ->(v) { v.to_i unless Weft::Types::BLANK.call(v) },
-                     valid: ->(v) { Weft::Types::NUMERIC_VALID.call(v, Weft::Types::INTEGER_FORMAT) },
-                     refusal: "is not a whole number",
+                     coerce: ->(v) { Weft::Types::INTEGER_PREFIX.call(v) unless Weft::Types::BLANK.call(v) },
+                     strict_coerce: ->(v) { Weft::Types::INTEGER_WHOLE.call(v) unless Weft::Types::BLANK.call(v) },
+                     valid: lambda { |v|
+                       !v.is_a?(String) || v.blank? || Weft::Types::INTEGER_FITS.call(v)
+                     },
+                     refusal: lambda { |v|
+                       if v.is_a?(String) && v.strip.match?(Weft::Types::INTEGER_FORMAT)
+                         "does not fit in a 64-bit integer"
+                       else
+                         "is not a whole number"
+                       end
+                     },
                      classes: [Integer]
 
 Weft::Types.register :float,
