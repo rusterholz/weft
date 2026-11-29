@@ -99,13 +99,15 @@ param :page, type: :integer
 
 `?page=wombat` raises `Weft::InvalidParamValue` — a `Weft::BadRequest`, so it answers **400** and matches `recovers from: Weft::BadRequest`. The error carries every violation from that request, each naming the key, the raw value exactly as it arrived, and what the type wanted. That raw value is the point: an error component redrawing a form needs to put `wombat` back in the box, which the coerced-away `0` could never do.
 
+An `:integer` holds any whole number in the signed 64-bit range, so an 18- or 19-digit id arrives intact. Past that range the value is refused too, and the error says it does not fit in a 64-bit integer rather than that it isn't a number.
+
 Strictness is on by default and turns off per param, or globally via [`Weft.configuration.strict_params`](configuration.md#params):
 
 ```ruby
 param :page, type: :integer, strict: false   # coerce leniently instead
 ```
 
-With strictness off, coercion is exactly [`ActiveModel::Type`](https://api.rubyonrails.org/classes/ActiveModel/Type.html)'s — the behavior a Rails application already has, warts and all. Note one consequence worth knowing before you reach for it: ActiveModel's boolean has a closed *false* list and treats everything else as true, so `?flag=wombat` is `true` there where strict mode refuses it, and `?flag=no` is `true` there where strict mode reads `false`.
+With strictness off, coercion is [`ActiveModel::Type`](https://api.rubyonrails.org/classes/ActiveModel/Type.html)'s, the behavior a Rails application already has, warts and all, with one difference: an integer reads the full 64-bit range. Weft reads up to 20 characters of an integer string, enough for any 64-bit value, where ActiveModel stops at 16. It reads no further, so an oversized `?page=` can't tie up the request. Note one consequence worth knowing before you reach for it: ActiveModel's boolean has a closed *false* list and treats everything else as true, so `?flag=wombat` is `true` there where strict mode refuses it, and `?flag=no` is `true` there where strict mode reads `false`.
 
 **Coercion and strictness belong to `param` alone.** Both are facets of *wire safety*. A value arriving from a query string was written by a stranger; a value arriving through `receives`, `derives` or `defines` was written by your own code, which is answerable for the types it passes. So on those three doors `type:` describes rather than converts, and `strict:` and `required:` aren't accepted there at all. The footgun to know about is a key with two doors. Give a `Pager` that declares `builder_method :pager` both `param :page, type: :integer` and `receives :page`, and it reads `3` from `?page=3` but `"3"` from `pager(page: "3")`, because the second value never went near the wire. Pass `3`.
 
