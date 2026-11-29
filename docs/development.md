@@ -17,16 +17,16 @@ bundle exec rspec                            # the whole suite
 bundle exec rspec spec/weft/router_spec.rb   # one file
 ```
 
-**Dependency matrix** — weft supports Arbre 1.7 and 2.2 across ActiveSupport 6.1–8.0. [Appraisal](https://github.com/thoughtbot/appraisal) runs the suite against each pinned combination:
+**Dependency matrix** — weft supports Arbre 1.7 and 2.2 across ActiveSupport 6.1–8.1. [Appraisal](https://github.com/thoughtbot/appraisal) runs the suite against each pinned combination:
 
 ```bash
 bundle exec appraisal install   # once, and again after dependency changes
-bundle exec appraisal rspec     # the full six-gemfile matrix
+bundle exec appraisal rspec     # the full seven-gemfile matrix
 ```
 
-Run the matrix before committing any gem code change — a construct that works on current ActiveSupport can still break the oldest row. Note that `appraisal install` rewrites the six committed `gemfiles/*.gemfile` from scratch and leaves them failing RuboCop — see [Lockfiles and Platforms](#lockfiles-and-platforms) for the one-line chaser.
+Run the matrix before committing any gem code change — a construct that works on current ActiveSupport can still break the oldest row. Note that `appraisal install` rewrites the seven committed `gemfiles/*.gemfile` from scratch and leaves them failing RuboCop — see [Lockfiles and Platforms](#lockfiles-and-platforms) for the one-line chaser.
 
-The matrix varies dependencies, not Ruby: CI runs all six gemfiles against **each supported Ruby (3.2, 3.3, 3.4)**, while a local run covers only the development Ruby. That one is pinned twice — `.ruby-version`, which CI's lint and demo jobs read, and `.tool-versions`, which asdf reads — so move both together or local runs and CI quietly disagree.
+The matrix varies dependencies, not Ruby: CI runs all seven gemfiles against **each supported Ruby (3.2, 3.3, 3.4)**, while a local run covers only the development Ruby. That one is pinned twice — `.ruby-version`, which CI's lint and demo jobs read, and `.tool-versions`, which asdf reads — so move both together or local runs and CI quietly disagree.
 
 The development Ruby is the newest supported one, which is the direction most Ruby-version failures come from: a gem that moved from Ruby's default gems to its bundled ones is off the load path under `bundle exec` until the Gemfile names it, so it breaks on the newest Ruby first. The reverse — a construct an *older* Ruby rejects — still surfaces in CI rather than locally. Install an older one (`asdf install ruby 3.3.10`) and re-run with `ASDF_RUBY_VERSION=3.3.10 bundle exec appraisal rspec` when a change touches loading or dependencies.
 
@@ -94,7 +94,7 @@ bundle exec rubocop -A gemfiles/    # restyles whatever Appraisal regenerated
 
 Bundler operations tend to drop platforms from `Gemfile.lock`; the rake task restores them idempotently, and CI's Linux runners depend on it. Only that lockfile is committed — the Appraisal ones are resolved per machine and gitignored.
 
-The six `gemfiles/*.gemfile` *are* committed, and so they're linted. `appraisal install` writes them from scratch: gems land in declaration order rather than alphabetically, and the `# frozen_string_literal: true` comment goes missing. `-A` rather than `-a` because RuboCop counts adding that comment as an unsafe correction, so a safe-only pass leaves six offenses standing and the lint job red.
+The seven `gemfiles/*.gemfile` *are* committed, and so they're linted. `appraisal install` writes them from scratch: gems land in declaration order rather than alphabetically, and the `# frozen_string_literal: true` comment goes missing. `-A` rather than `-a` because RuboCop counts adding that comment as an unsafe correction, so a safe-only pass leaves seven offenses standing and the lint job red.
 
 ## Require Hygiene
 
