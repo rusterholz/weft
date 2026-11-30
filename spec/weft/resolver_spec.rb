@@ -313,12 +313,14 @@ RSpec.describe Weft::Resolver do
       end
 
       # `strip` takes a null, but `to_f` stops at one and `to_d` raises on one.
-      it "refuses a number carrying a null byte" do
+      it "refuses a number or a boolean carrying a null byte" do
         expect(violations_for(:integer, "\0 42")).not_to be_empty
         expect(violations_for(:integer, "5\0")).not_to be_empty
         expect(violations_for(:float, "\0 42")).not_to be_empty
         expect(violations_for(:decimal, "\0 42")).not_to be_empty
         expect(violations_for(:decimal, "42\0")).not_to be_empty
+        expect(violations_for(:boolean, "1\0")).not_to be_empty
+        expect(violations_for(:boolean, "\0false")).not_to be_empty
       end
 
       it "accepts the decimal and exponent forms to_f and to_d read faithfully" do
