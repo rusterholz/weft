@@ -983,6 +983,22 @@ RSpec.describe Weft::DSL::Params do
         to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
     end
 
+    it "quotes the start of an oversized value and its length, not the whole of it" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "LongRefusal"
+        param :probe, type: :integer
+      end
+
+      message = begin
+        build(klass, { "probe" => "1" * 4_000_000 })
+      rescue Weft::InvalidParamValue => e
+        e.message
+      end
+
+      expect(message).to include(%("#{'1' * 32}..." (4000000 characters) for :probe))
+      expect(message.length).to be < 200
+    end
+
     it "answers 400, since the request is unreadable rather than unacceptable" do
       klass = Class.new(Weft::Component) do
         def self.name = "StatusBuild"
