@@ -72,22 +72,31 @@ module Weft
     INTEGER_FORMAT = /\A[+-]?\d+\z/
     DECIMAL_FORMAT = /\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z/
 
-    # The signed 64-bit range, and the bytes it takes to spell any value in it
-    # (a sign and 19 digits). No integer read goes further: `to_i` on a
-    # megabyte of digits takes real time, and a query string is a stranger's.
-    # Lenient takes ActiveModel 8.1.4's shape (a byte prefix, padding counted)
-    # with room for the whole range where ActiveModel stops at 16 bytes. Strict
-    # measures before it reads, so a value it accepts is read whole.
+    # No integer read goes past a sign and 19 digits: `to_i` on a megabyte of
+    # digits takes real time, and a query string is a stranger's. Lenient takes
+    # ActiveModel 8.1.4's shape (a bounded prefix, then `to_i`, no range check)
+    # with 19 digits where ActiveModel takes 16 bytes, and skips the leading
+    # whitespace `to_i` skips, so padding never spends the budget. Strict
+    # measures before it reads and checks the signed 64-bit range, so a value
+    # it accepts is read whole.
+    INTEGER_DIGITS = 19
     INTEGER_RANGE = (-(2**63))..((2**63) - 1)
-    INTEGER_BYTES = 20
+    PAST_LEADING_SPACE = /[^ \t\n\v\f\r]/
+    SIGN_BYTES = "+-".bytes.freeze
 
+    # `.b` because a stranger's bytes need not be valid text.
     INTEGER_PREFIX = lambda do |value|
-      value.is_a?(::String) ? value.byteslice(0, INTEGER_BYTES).to_i : value.to_i
+      return value.to_i unless value.is_a?(::String)
+
+      start = value.b =~ PAST_LEADING_SPACE || value.bytesize
+      sign = SIGN_BYTES.include?(value.getbyte(start)) ? 1 : 0
+      value.byteslice(start, sign + INTEGER_DIGITS).to_i
     end
     INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? value.strip.to_i : value.to_i }
     INTEGER_FITS = lambda do |value|
       digits = value.strip
-      digits.bytesize <= INTEGER_BYTES && digits.match?(INTEGER_FORMAT) && INTEGER_RANGE.cover?(digits.to_i)
+      digits.bytesize <= INTEGER_DIGITS + 1 && digits.match?(INTEGER_FORMAT) &&
+        INTEGER_RANGE.cover?(digits.to_i)
     end
 
     # Canonical 8-4-4-4-12. Identity renders a uuid-typed value with its dashes
