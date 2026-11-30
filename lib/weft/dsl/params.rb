@@ -458,9 +458,14 @@ module Weft
       private_constant :RAW_SHOWN
 
       def quoted_raw(raw)
-        return raw.inspect unless raw.is_a?(String) && raw.length > RAW_SHOWN
+        if raw.is_a?(String)
+          return raw.inspect if raw.length <= RAW_SHOWN
 
-        "#{raw[0, RAW_SHOWN].inspect.delete_suffix('"')}...\" (#{raw.length} characters)"
+          return "#{raw[0, RAW_SHOWN].inspect.delete_suffix('"')}...\" (#{raw.length} characters)"
+        end
+
+        shown = raw.inspect
+        shown.length > RAW_SHOWN ? "#{shown[0, RAW_SHOWN]}... (#{shown.length} characters)" : shown
       end
 
       # `required:` is the absence door; the malformation door has already had
