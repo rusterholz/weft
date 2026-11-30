@@ -98,11 +98,14 @@ module Weft
       sign = SIGN_BYTES.include?(value.getbyte(start)) ? 1 : 0
       value.byteslice(start, sign + INTEGER_DIGITS).to_i
     end
-    INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? value.strip.to_i : value.to_i }
+    # Strict measures the significant digits, so zero padding costs nothing.
+    LEADING_ZEROS = /\A([+-]?)0+(?=\d)/
+    INTEGER_SIGNIFICANT = ->(value) { value.strip.sub(LEADING_ZEROS, "\\1") }
+    INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? INTEGER_SIGNIFICANT.call(value).to_i : value.to_i }
     INTEGER_FITS = lambda do |value|
       return false if value.include?("\0")
 
-      digits = value.strip
+      digits = INTEGER_SIGNIFICANT.call(value)
       digits.bytesize <= INTEGER_DIGITS + 1 && digits.match?(INTEGER_FORMAT) &&
         INTEGER_RANGE.cover?(digits.to_i)
     end
