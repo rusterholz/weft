@@ -211,6 +211,8 @@ Weft::Types.register :boolean,
                        Weft::Types::BOOLEAN_TRUE.include?(word) || v == true unless Weft::Types::BLANK.call(v)
                      },
                      valid: lambda { |v|
+                       next false if v.is_a?(String) && v.include?("\0")
+
                        word = Weft::Types::BOOLEAN_WORD.call(v)
                        [true, false].include?(word) || Weft::Types::BLANK.call(v) ||
                          Weft::Types::BOOLEAN_TRUE.include?(word) || Weft::Types::BOOLEAN_FALSE.include?(word)
