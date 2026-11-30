@@ -981,6 +981,8 @@ RSpec.describe Weft::DSL::Params do
         to raise_error(Weft::InvalidParamValue, /which does not fit in a 64-bit integer/)
       expect { build(klass, { "probe" => "wombat" }) }.
         to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
+      expect { build(klass, { "probe" => "\0 42" }) }.
+        to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
     end
 
     it "quotes the start of an oversized value and its length, not the whole of it" do
