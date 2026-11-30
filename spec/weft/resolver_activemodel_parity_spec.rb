@@ -29,7 +29,7 @@ pairings = {
 # disagree with each other (blank handling, "no", casing, hex), because those
 # are exactly the ones a remembered table gets wrong.
 inputs = ["", " ", "\t", "0", "1", "42", "-7", "1.5", "1e5", "0x1f", "wombat",
-          "9999999999999999", "-999999999999999", " \v\f42", "1_000", "+5", "- 5",
+          "9999999999999999", "-999999999999999", " \v\f42", "\0 42", "1_000", "+5", "- 5",
           "true", "false", "True", "FALSE", "t", "f", "T", "F",
           "on", "off", "On", "OFF", "yes", "no", "y", "n", "Off", "False"].freeze
 
@@ -69,11 +69,6 @@ RSpec.describe Weft::Resolver do
         end
       end
     end
-  end
-
-  # A null is not whitespace to `to_i`, though `strip` takes it.
-  it "agrees with ActiveModel's integer for a leading null" do
-    expect(lenient(:integer, "\0 42")).to eq(ActiveModel::Type::Integer.new.cast("\0 42"))
   end
 
   describe ":integer past 16 bytes" do
