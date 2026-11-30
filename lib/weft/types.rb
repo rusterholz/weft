@@ -35,10 +35,21 @@ module Weft
       def represents?(value) = valid.nil? || valid.call(value)
       def permits_default?(value) = classes.any? { |klass| value.is_a?(klass) }
       def id_segment(value) = dom_segment&.call(value)
-      def readable?(value) = !value.is_a?(::String) || value.valid_encoding?
+
+      # Rails refuses bytes that aren't text anywhere in params, so a
+      # collection is only as readable as everything inside it.
+      def readable?(value)
+        case value
+        when ::String then value.valid_encoding?
+        when ::Array then value.all? { |item| readable?(item) }
+        when ::Hash then value.all? { |key, item| readable?(key) && readable?(item) }
+        else true
+        end
+      end
 
       def refusal_for(value)
         return "is not valid UTF-8" unless readable?(value)
+        return "is not a single value" if value.is_a?(Enumerable)
 
         refusal.respond_to?(:call) ? refusal.call(value) : refusal
       end
@@ -92,7 +103,7 @@ module Weft
 
     # `.b` because a stranger's bytes need not be valid text.
     INTEGER_PREFIX = lambda do |value|
-      return value.to_i unless value.is_a?(::String)
+      return (value.to_i if value.respond_to?(:to_i)) unless value.is_a?(::String)
 
       start = value.b =~ PAST_LEADING_SPACE || value.bytesize
       sign = SIGN_BYTES.include?(value.getbyte(start)) ? 1 : 0
@@ -115,16 +126,20 @@ module Weft
     # width cannot blur the boundary with the one beside it.
     UUID_FORMAT = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
 
-    # Blank is absence, not malformation — the source stack answers it. A
+    # Blank is absence, not malformation: the source stack answers it. A
     # non-String arrived from somewhere other than a query string and carries
-    # its own type already.
+    # its own type already, unless it is a collection (`?x[]=1`), which no
+    # number is.
     NUMERIC_VALID = lambda do |value, pattern|
-      !value.is_a?(::String) || value.blank? || (!value.include?("\0") && value.strip.match?(pattern))
+      return !value.is_a?(Enumerable) unless value.is_a?(::String)
+
+      value.blank? || (!value.include?("\0") && value.strip.match?(pattern))
     end
 
-    # ActiveModel's own rescue: `to_d` raises on a null byte, and lenient never raises.
+    # ActiveModel's own shape: what has no `to_d` is read through `to_s`, and
+    # what `to_d` raises on (a null byte) is 0, since lenient never raises.
     DECIMAL_READ = lambda do |value|
-      value.to_d
+      (value.respond_to?(:to_d) ? value : value.to_s).to_d
     rescue ArgumentError
       BigDecimal(0)
     end
@@ -161,7 +176,9 @@ Weft::Types.register :integer,
                      coerce: ->(v) { Weft::Types::INTEGER_PREFIX.call(v) unless Weft::Types::BLANK.call(v) },
                      strict_coerce: ->(v) { Weft::Types::INTEGER_WHOLE.call(v) unless Weft::Types::BLANK.call(v) },
                      valid: lambda { |v|
-                       !v.is_a?(String) || v.blank? || Weft::Types::INTEGER_FITS.call(v)
+                       next !v.is_a?(Enumerable) unless v.is_a?(String)
+
+                       v.blank? || Weft::Types::INTEGER_FITS.call(v)
                      },
                      refusal: lambda { |v|
                        if v.is_a?(String) && !v.include?("\0") && v.strip.match?(Weft::Types::INTEGER_FORMAT)
@@ -173,7 +190,8 @@ Weft::Types.register :integer,
                      classes: [Integer]
 
 Weft::Types.register :float,
-                     coerce: ->(v) { v.to_f unless Weft::Types::BLANK.call(v) },
+                     # ActiveModel's float raises on what has no `to_f`; lenient reads it as absent.
+                     coerce: ->(v) { v.to_f if v.respond_to?(:to_f) && !Weft::Types::BLANK.call(v) },
                      valid: ->(v) { Weft::Types::NUMERIC_VALID.call(v, Weft::Types::DECIMAL_FORMAT) },
                      refusal: "is not a number",
                      classes: [Float]
