@@ -1025,6 +1025,24 @@ RSpec.describe Weft::DSL::Params do
       expect(message.length).to be < 200
     end
 
+    it "quotes the start of an oversized collection and its length, not the whole of it" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "LongCollection"
+        param :probe, type: :integer
+      end
+
+      [["1" * 100_000], { "a" => { "b" => "1" * 100_000 } }].each do |raw|
+        message = begin
+          build(klass, { "probe" => raw })
+        rescue Weft::InvalidParamValue => e
+          e.message
+        end
+
+        expect(message).to include("#{raw.inspect[0, 32]}... (#{raw.inspect.length} characters) for :probe")
+        expect(message.length).to be < 200
+      end
+    end
+
     it "answers 400, since the request is unreadable rather than unacceptable" do
       klass = Class.new(Weft::Component) do
         def self.name = "StatusBuild"
