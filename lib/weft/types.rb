@@ -94,6 +94,8 @@ module Weft
     end
     INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? value.strip.to_i : value.to_i }
     INTEGER_FITS = lambda do |value|
+      return false if value.include?("\0")
+
       digits = value.strip
       digits.bytesize <= INTEGER_DIGITS + 1 && digits.match?(INTEGER_FORMAT) &&
         INTEGER_RANGE.cover?(digits.to_i)
@@ -153,7 +155,7 @@ Weft::Types.register :integer,
                        !v.is_a?(String) || v.blank? || Weft::Types::INTEGER_FITS.call(v)
                      },
                      refusal: lambda { |v|
-                       if v.is_a?(String) && v.strip.match?(Weft::Types::INTEGER_FORMAT)
+                       if v.is_a?(String) && !v.include?("\0") && v.strip.match?(Weft::Types::INTEGER_FORMAT)
                          "does not fit in a 64-bit integer"
                        else
                          "is not a whole number"
