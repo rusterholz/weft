@@ -341,6 +341,10 @@ RSpec.describe Weft::Resolver do
         expect(violations_for(:string, %w[a b])).not_to be_empty
         expect(violations_for(:string, { "k" => "v" })).not_to be_empty
         expect(violations_for(:string, "plain")).to be_empty
+        %i[integer float decimal].each do |type|
+          expect(violations_for(type, ["1"])).not_to be_empty, type.to_s
+          expect(violations_for(type, { "a" => "1" })).not_to be_empty, type.to_s
+        end
       end
 
       it "refuses a uuid-typed value that is not a uuid, in either case" do

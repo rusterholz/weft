@@ -985,6 +985,18 @@ RSpec.describe Weft::DSL::Params do
         to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
     end
 
+    it "says a collection is not a single value, whatever the declared type" do
+      %i[integer float decimal boolean uuid string].each do |type|
+        klass = Class.new(Weft::Component) do
+          def self.name = "CollectionRefusal"
+          param :probe, type: type
+        end
+
+        expect { build(klass, { "probe" => ["1"] }) }.
+          to raise_error(Weft::InvalidParamValue, /which is not a single value/), type.to_s
+      end
+    end
+
     it "says a value that is not valid UTF-8 is not valid UTF-8, whatever its type" do
       %i[integer uuid].each do |type|
         klass = Class.new(Weft::Component) do

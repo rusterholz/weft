@@ -71,6 +71,22 @@ RSpec.describe Weft::Resolver do
     end
   end
 
+  # `?v[]=1` and `?v[a]=1` arrive as collections. ActiveModel's Float raises
+  # on one, and lenient never raises, so weft's float reads it as absent.
+  describe "a collection where a number was declared" do
+    [["1"], { "a" => "1" }].each do |input|
+      { integer: ActiveModel::Type::Integer, decimal: ActiveModel::Type::Decimal }.each do |type, active_model_type|
+        it "agrees with ActiveModel's #{type} for #{input.inspect}" do
+          expect(lenient(type, input)).to eq(active_model_type.new.cast(input))
+        end
+      end
+
+      it "reads #{input.inspect} as absent for a float" do
+        expect(lenient(:float, input)).to be_nil
+      end
+    end
+  end
+
   describe ":integer past 16 bytes" do
     long_integers.each do |input, expected|
       label = input.length > 30 ? "#{input[0, 4]}... (#{input.bytesize} bytes)" : input
