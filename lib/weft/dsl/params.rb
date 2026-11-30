@@ -448,8 +448,19 @@ module Weft
       # The type says what it wanted, in words. "declares type :uuid" would tell
       # a reader only what they already wrote.
       def violation_phrase(violation)
-        "#{violation.raw.inspect} for #{violation.key.inspect}, which " \
+        "#{quoted_raw(violation.raw)} for #{violation.key.inspect}, which " \
           "#{Weft::Types.lookup(violation.type).refusal_for(violation.raw)}"
+      end
+
+      # A stranger chooses how long the value is; the message stays short. The
+      # violation itself still carries all of it.
+      RAW_SHOWN = 32
+      private_constant :RAW_SHOWN
+
+      def quoted_raw(raw)
+        return raw.inspect unless raw.is_a?(String) && raw.length > RAW_SHOWN
+
+        "#{raw[0, RAW_SHOWN].inspect.delete_suffix('"')}...\" (#{raw.length} characters)"
       end
 
       # `required:` is the absence door; the malformation door has already had
