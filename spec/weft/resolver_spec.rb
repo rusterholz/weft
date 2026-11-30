@@ -296,6 +296,13 @@ RSpec.describe Weft::Resolver do
         expect(coerced_for(:integer, "9223372036854775807")).to eq(9_223_372_036_854_775_807)
         expect(coerced_for(:integer, "-9223372036854775808")).to eq(-9_223_372_036_854_775_808)
         expect(coerced_for(:integer, "  +1234567890123456789 ")).to eq(1_234_567_890_123_456_789)
+        expect(coerced_for(:integer, "09223372036854775807")).to eq(9_223_372_036_854_775_807)
+      end
+
+      it "reads a zero-padded whole number by its value, however long the padding" do
+        expect(coerced_for(:integer, "0000000000000000000000042")).to eq(42)
+        expect(coerced_for(:integer, "-#{'0' * 1000}42")).to eq(-42)
+        expect(coerced_for(:integer, "0" * 30)).to eq(0)
       end
 
       it "refuses a whole number past the signed 64-bit range" do
