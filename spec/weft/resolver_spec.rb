@@ -235,6 +235,22 @@ RSpec.describe Weft::Resolver do
       expect(resolver.resolution(klass, { "page" => "wombat" }).violations.size).to eq(1)
     end
 
+    # A Rails app answers 400 to these before ActiveModel sees them, so even
+    # lenient refuses: there is no ActiveModel answer to mirror.
+    it "refuses a typed value that is not valid UTF-8, strict or not" do
+      %i[integer float decimal boolean uuid string].product([true, false]).each do |type, strict|
+        klass = Class.new(Weft::Component) do
+          def self.name = "EncodingProbe"
+          param :probe, type: type, strict: strict
+        end
+
+        resolution = resolver.resolution(klass, { "probe" => "\xFF5" })
+
+        expect(resolution.violations.map(&:raw)).to eq(["\xFF5"]), "#{type} strict: #{strict}"
+        expect(resolution.coerced).not_to have_key(:probe)
+      end
+    end
+
     it "treats an untyped param as unconstrained, whatever arrives" do
       klass = Class.new(Weft::Component) do
         def self.name = "UntypedStrict"

@@ -35,7 +35,13 @@ module Weft
       def represents?(value) = valid.nil? || valid.call(value)
       def permits_default?(value) = classes.any? { |klass| value.is_a?(klass) }
       def id_segment(value) = dom_segment&.call(value)
-      def refusal_for(value) = refusal.respond_to?(:call) ? refusal.call(value) : refusal
+      def readable?(value) = !value.is_a?(::String) || value.valid_encoding?
+
+      def refusal_for(value)
+        return "is not valid UTF-8" unless readable?(value)
+
+        refusal.respond_to?(:call) ? refusal.call(value) : refusal
+      end
     end
 
     class << self
