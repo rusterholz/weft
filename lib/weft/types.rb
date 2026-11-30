@@ -108,7 +108,14 @@ module Weft
     # non-String arrived from somewhere other than a query string and carries
     # its own type already.
     NUMERIC_VALID = lambda do |value, pattern|
-      !value.is_a?(::String) || value.blank? || value.strip.match?(pattern)
+      !value.is_a?(::String) || value.blank? || (!value.include?("\0") && value.strip.match?(pattern))
+    end
+
+    # ActiveModel's own rescue: `to_d` raises on a null byte, and lenient never raises.
+    DECIMAL_READ = lambda do |value|
+      value.to_d
+    rescue ArgumentError
+      BigDecimal(0)
     end
 
     # Booleans are where the two modes disagree most about a value rather than
@@ -161,7 +168,7 @@ Weft::Types.register :float,
                      classes: [Float]
 
 Weft::Types.register :decimal,
-                     coerce: ->(v) { v.to_d unless Weft::Types::BLANK.call(v) },
+                     coerce: ->(v) { Weft::Types::DECIMAL_READ.call(v) unless Weft::Types::BLANK.call(v) },
                      valid: ->(v) { Weft::Types::NUMERIC_VALID.call(v, Weft::Types::DECIMAL_FORMAT) },
                      refusal: "is not a number",
                      classes: [BigDecimal]

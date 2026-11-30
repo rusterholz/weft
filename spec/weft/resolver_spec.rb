@@ -289,6 +289,13 @@ RSpec.describe Weft::Resolver do
         expect(violations_for(:integer, "1" * 4_000_000)).not_to be_empty
       end
 
+      # `strip` takes a null, but `to_f` stops at one and `to_d` raises on one.
+      it "refuses a float or decimal carrying a null byte" do
+        expect(violations_for(:float, "\0 42")).not_to be_empty
+        expect(violations_for(:decimal, "\0 42")).not_to be_empty
+        expect(violations_for(:decimal, "42\0")).not_to be_empty
+      end
+
       it "accepts the decimal and exponent forms to_f and to_d read faithfully" do
         expect(violations_for(:float, "3.14")).to be_empty
         expect(violations_for(:float, "1e5")).to be_empty
