@@ -217,6 +217,18 @@ RSpec.describe Weft::Resolver do
       expect(resolution.coerced[:page]).to eq(0)
     end
 
+    # bigdecimal 4.1.2 raises on a null byte and 4.1.3 doesn't, so a string
+    # whose `to_d` raises stands in for whichever version a row resolves.
+    it "reads a decimal that to_d raises on as 0, as ActiveModel does, when the param opts out" do
+      unreadable = Class.new(String) { def to_d = raise(ArgumentError, "string contains null byte") }.new("42")
+      klass = Class.new(Weft::Component) do
+        def self.name = "LenientDecimal"
+        param :amount, type: :decimal, strict: false
+      end
+
+      expect(resolver.resolution(klass, { "amount" => unreadable }).coerced[:amount]).to eq(BigDecimal(0))
+    end
+
     it "reports nothing when the gem-wide default is off and the param says nothing" do
       Weft.configuration.strict_params = false
 
@@ -314,13 +326,10 @@ RSpec.describe Weft::Resolver do
 
       # `strip` takes a null, but `to_f` stops at one and `to_d` raises on one.
       it "refuses a number or a boolean carrying a null byte" do
-        expect(violations_for(:integer, "\0 42")).not_to be_empty
-        expect(violations_for(:integer, "5\0")).not_to be_empty
-        expect(violations_for(:float, "\0 42")).not_to be_empty
-        expect(violations_for(:decimal, "\0 42")).not_to be_empty
-        expect(violations_for(:decimal, "42\0")).not_to be_empty
-        expect(violations_for(:boolean, "1\0")).not_to be_empty
-        expect(violations_for(:boolean, "\0false")).not_to be_empty
+        [[:integer, "\0 42"], [:integer, "5\0"], [:float, "\0 42"], [:decimal, "\0 42"],
+         [:decimal, "42\0"], [:boolean, "1\0"], [:boolean, "\0false"]].each do |type, value|
+          expect(violations_for(type, value)).not_to be_empty, "#{type} #{value.inspect}"
+        end
       end
 
       it "accepts the decimal and exponent forms to_f and to_d read faithfully" do
