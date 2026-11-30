@@ -985,6 +985,18 @@ RSpec.describe Weft::DSL::Params do
         to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
     end
 
+    it "says a value that is not valid UTF-8 is not valid UTF-8, whatever its type" do
+      %i[integer uuid].each do |type|
+        klass = Class.new(Weft::Component) do
+          def self.name = "EncodingRefusal"
+          param :probe, type: type
+        end
+
+        expect { build(klass, { "probe" => "\xFF" }) }.
+          to raise_error(Weft::InvalidParamValue, /"\\xFF" for :probe, which is not valid UTF-8/), type.to_s
+      end
+    end
+
     it "quotes the start of an oversized value and its length, not the whole of it" do
       klass = Class.new(Weft::Component) do
         def self.name = "LongRefusal"
