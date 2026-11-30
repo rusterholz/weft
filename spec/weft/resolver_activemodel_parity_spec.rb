@@ -33,7 +33,7 @@ inputs = ["", " ", "\t", "0", "1", "42", "-7", "1.5", "1e5", "0x1f", "wombat",
           "true", "false", "True", "FALSE", "t", "f", "T", "F",
           "on", "off", "On", "OFF", "yes", "no", "y", "n", "Off", "False"].freeze
 
-# Past 16 bytes, weft parts from ActiveModel on purpose. ActiveModel 8.1.4+
+# Past 16 bytes, weft parts from ActiveModel. ActiveModel 8.1.4+
 # reads only the first 16 bytes of an integer string, padding included; weft
 # skips leading whitespace and reads a sign and at most 19 digits, and never
 # more, so an oversized string costs nothing to read. Lenient checks no range:
