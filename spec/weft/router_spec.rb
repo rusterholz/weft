@@ -3286,6 +3286,33 @@ RSpec.describe Weft::Router do
   # to hand back, because the query string never became keys and values at all.
   # It surfaces the first time anything reads `params`, which is weft's own
   # route handler — before a component or page has been resolved.
+  describe "a typed wire value that is not valid UTF-8" do
+    let!(:pager_card) do # rubocop:disable RSpec/LetSetup
+      Class.new(Weft::Component) do
+        def self.name = "EncodingPager"
+        param :page, type: :integer, default: 1
+
+        def build(attributes = {})
+          super
+          div { text_node params.page.to_s }
+        end
+      end
+    end
+
+    before { allow(Weft.logger).to receive(:error) }
+
+    [true, false].each do |strict|
+      it "answers 400 with strict_params #{strict}, and nothing fails on the way" do
+        Weft.configuration.strict_params = strict
+
+        get "/_components/encoding_pager?page=%FF"
+
+        expect(last_response.status).to eq(400)
+        expect(Weft.logger).not_to have_received(:error)
+      end
+    end
+  end
+
   describe "unreadable requests" do
     let!(:unreadable_card) do # rubocop:disable RSpec/LetSetup
       Class.new(Weft::Component) do
