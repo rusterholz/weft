@@ -182,7 +182,7 @@ Set a bare path segment — no slashes; Weft supplies the separator. The default
 
 Default: `true`.
 
-Whether a declared `type:` is a promise Weft keeps. On, a wire value the type cannot represent is refused with a [`Weft::BadRequest`](dsl.md#strict--what-a-type-guarantees) — `?page=wombat` on `param :page, type: :integer` answers 400 rather than rendering page 0. Off, coercion is [`ActiveModel::Type`](https://api.rubyonrails.org/classes/ActiveModel/Type.html)'s, which is what a Rails application already does, except that an integer reads the full 64-bit range ([details](dsl.md#strict--what-a-type-guarantees)).
+Whether a declared `type:` is a promise Weft keeps. On, a wire value the type cannot represent is refused with a [`Weft::BadRequest`](dsl.md#strict--what-a-type-guarantees): `?page=wombat` on `param :page, type: :integer` answers 400 rather than rendering page 0. Off, coercion is [`ActiveModel::Type`](https://api.rubyonrails.org/classes/ActiveModel/Type.html)'s, which is what a Rails application already does, except that an integer reads up to 19 digits ([details](dsl.md#strict--what-a-type-guarantees)).
 
 ```ruby
 c.strict_params = false
