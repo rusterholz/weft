@@ -263,6 +263,18 @@ RSpec.describe Weft::Resolver do
       end
     end
 
+    # `?v[%FF]=1` puts the bytes in a key, where only the walk can see them.
+    it "refuses bytes that are not valid UTF-8 in a collection's keys, even with strictness off" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "EncodingKeyProbe"
+        param :probe, type: :string, strict: false
+      end
+
+      [{ "\xFF" => "1" }, { "a" => { "\xFF" => "1" } }].each do |raw|
+        expect(resolver.resolution(klass, { "probe" => raw }).violations.map(&:raw)).to eq([raw])
+      end
+    end
+
     it "treats an untyped param as unconstrained, whatever arrives" do
       klass = Class.new(Weft::Component) do
         def self.name = "UntypedStrict"
