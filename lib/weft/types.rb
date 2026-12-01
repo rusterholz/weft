@@ -28,7 +28,7 @@ module Weft
     # * +classes+       what a declared `default:` may already be.
     # * +dom_segment+   optional. How a value of this type renders into a DOM
     #                   id, when the type has an opinion; nil defers to weft's
-    #                   ordinary sanitisation.
+    #                   ordinary sanitization.
     Type = Struct.new(:name, :coerce, :valid, :strict_coerce, :refusal, :classes, :dom_segment,
                       keyword_init: true) do
       def cast(value, strict:) = ((strict && strict_coerce) || coerce).call(value)
@@ -112,7 +112,7 @@ module Weft
     # Strict measures the significant digits, so zero padding costs nothing.
     LEADING_ZEROS = /\A([+-]?)0+(?=\d)/
     INTEGER_SIGNIFICANT = ->(value) { value.strip.sub(LEADING_ZEROS, "\\1") }
-    INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? INTEGER_SIGNIFICANT.call(value).to_i : value.to_i }
+    INTEGER_WHOLE = ->(value) { value.is_a?(::String) ? value.strip.to_i : value.to_i }
     INTEGER_FITS = lambda do |value|
       return false if value.include?("\0")
 
@@ -223,7 +223,7 @@ Weft::Types.register :boolean,
 # Downcased because a UUID is case-insensitive: the same record handed back in
 # either case must be the same component, not two. Its dom_segment is the whole
 # reason that facet exists — a uuid keeps its dashes in a DOM id, where every
-# other type's value is sanitised dash-free so the separator marks a boundary
+# other type's value is sanitized dash-free so the separator marks a boundary
 # and nothing else. A fixed width is what makes that safe.
 Weft::Types.register :uuid,
                      coerce: ->(v) { v.to_s.downcase unless Weft::Types::BLANK.call(v) },
