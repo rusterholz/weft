@@ -107,7 +107,12 @@ Strictness is on by default and turns off per param, or globally via [`Weft.conf
 param :page, type: :integer, strict: false   # coerce leniently instead
 ```
 
-With strictness off, coercion is [`ActiveModel::Type`](https://api.rubyonrails.org/classes/ActiveModel/Type.html)'s, the behavior a Rails application already has, warts and all, with one difference: an integer reads a sign and up to 19 digits, where ActiveModel 8.1.4 and later stops at 16 characters. That's room for an 18- or 19-digit id, and reading no further means an oversized `?page=` can't tie up the request. Leading spaces don't count toward the 19. Lenient mode checks no range, so 19 nines reads as itself even though it's past what a 64-bit integer holds. Note one consequence worth knowing before you reach for it: ActiveModel's boolean has a closed *false* list and treats everything else as true, so `?flag=wombat` is `true` there where strict mode refuses it, and `?flag=no` is `true` there where strict mode reads `false`.
+With strictness off, coercion is meant to imitate [`ActiveModel::Type`](https://api.rubyonrails.org/classes/ActiveModel/Type.html), the behavior a Rails application already has, except that:
+
+- Where ActiveModel would raise, as its float does on a list like `?price[]=1`, Weft reads the value as absent, so the param's default applies.
+- An integer reads a sign and up to 19 digits, where ActiveModel 8.1.4 and later stops at 16 characters. That's room for an 18- or 19-digit id, and reading no further means an oversized `?page=` can't tie up the request. Leading spaces don't count toward the 19, and lenient mode checks no range, so 19 nines reads as itself even though it's past what a 64-bit integer holds.
+
+One consequence of imitating ActiveModel is worth knowing before you reach for it: ActiveModel's boolean has a closed *false* list and treats everything else as true, so `?flag=wombat` is `true` there where strict mode refuses it, and `?flag=no` is `true` there where strict mode reads `false`.
 
 One refusal holds with strictness on or off: a typed value that isn't valid UTF-8 answers 400, as it does in a Rails app, since there's no text there to convert. The error says it is not valid UTF-8.
 
