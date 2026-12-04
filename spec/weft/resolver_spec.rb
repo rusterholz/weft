@@ -217,6 +217,18 @@ RSpec.describe Weft::Resolver do
       expect(resolution.coerced[:page]).to eq(0)
     end
 
+    # bigdecimal 4.1.2 raises on a null byte and 4.1.3 doesn't, so a string
+    # whose `to_d` raises stands in for whichever version a row resolves.
+    it "reads a decimal that to_d raises on as 0, as ActiveModel does, when the param opts out" do
+      unreadable = Class.new(String) { def to_d = raise(ArgumentError, "string contains null byte") }.new("42")
+      klass = Class.new(Weft::Component) do
+        def self.name = "LenientDecimal"
+        param :amount, type: :decimal, strict: false
+      end
+
+      expect(resolver.resolution(klass, { "amount" => unreadable }).coerced[:amount]).to eq(BigDecimal(0))
+    end
+
     it "reports nothing when the gem-wide default is off and the param says nothing" do
       Weft.configuration.strict_params = false
 
@@ -233,6 +245,34 @@ RSpec.describe Weft::Resolver do
       end
 
       expect(resolver.resolution(klass, { "page" => "wombat" }).violations.size).to eq(1)
+    end
+
+    # A Rails app answers 400 to these before ActiveModel sees them, so even
+    # lenient refuses: there is no ActiveModel answer to mirror.
+    it "refuses a typed value that is not valid UTF-8, strict or not" do
+      %i[integer float decimal boolean uuid string].product([true, false]).each do |type, strict|
+        klass = Class.new(Weft::Component) do
+          def self.name = "EncodingProbe"
+          param :probe, type: type, strict: strict
+        end
+
+        resolution = resolver.resolution(klass, { "probe" => "\xFF5" })
+
+        expect(resolution.violations.map(&:raw)).to eq(["\xFF5"]), "#{type} strict: #{strict}"
+        expect(resolution.coerced).not_to have_key(:probe)
+      end
+    end
+
+    # `?v[%FF]=1` puts the bytes in a key, where only the walk can see them.
+    it "refuses bytes that are not valid UTF-8 in a collection's keys, even with strictness off" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "EncodingKeyProbe"
+        param :probe, type: :string, strict: false
+      end
+
+      [{ "\xFF" => "1" }, { "a" => { "\xFF" => "1" } }].each do |raw|
+        expect(resolver.resolution(klass, { "probe" => raw }).violations.map(&:raw)).to eq([raw])
+      end
     end
 
     it "treats an untyped param as unconstrained, whatever arrives" do
@@ -266,6 +306,44 @@ RSpec.describe Weft::Resolver do
         expect(violations_for(:integer, "0x1f")).not_to be_empty
       end
 
+      def coerced_for(type, value)
+        klass = Class.new(Weft::Component) do
+          def self.name = "TypedProbe"
+          param :probe, type: type
+        end
+        resolver.resolution(klass, { "probe" => value }).coerced[:probe]
+      end
+
+      # An 18- or 19-digit id is ordinary (snowflake-style keys), so strict
+      # reads the whole signed 64-bit range intact, padding and sign included.
+      it "reads every whole number in the signed 64-bit range, exactly" do
+        expect(coerced_for(:integer, "9223372036854775807")).to eq(9_223_372_036_854_775_807)
+        expect(coerced_for(:integer, "-9223372036854775808")).to eq(-9_223_372_036_854_775_808)
+        expect(coerced_for(:integer, "  +1234567890123456789 ")).to eq(1_234_567_890_123_456_789)
+        expect(coerced_for(:integer, "09223372036854775807")).to eq(9_223_372_036_854_775_807)
+      end
+
+      it "reads a zero-padded whole number by its value, however long the padding" do
+        expect(coerced_for(:integer, "0000000000000000000000042")).to eq(42)
+        expect(coerced_for(:integer, "-#{'0' * 1000}42")).to eq(-42)
+        expect(coerced_for(:integer, "0" * 30)).to eq(0)
+      end
+
+      it "refuses a whole number past the signed 64-bit range" do
+        expect(violations_for(:integer, "9223372036854775808")).not_to be_empty
+        expect(violations_for(:integer, "-9223372036854775809")).not_to be_empty
+        expect(violations_for(:integer, "1" * 40)).not_to be_empty
+        expect(violations_for(:integer, "1" * 4_000_000)).not_to be_empty
+      end
+
+      # `strip` takes a null, but `to_f` stops at one and `to_d` raises on one.
+      it "refuses a number or a boolean carrying a null byte" do
+        [[:integer, "\0 42"], [:integer, "5\0"], [:float, "\0 42"], [:decimal, "\0 42"],
+         [:decimal, "42\0"], [:boolean, "1\0"], [:boolean, "\0false"]].each do |type, value|
+          expect(violations_for(type, value)).not_to be_empty, "#{type} #{value.inspect}"
+        end
+      end
+
       it "accepts the decimal and exponent forms to_f and to_d read faithfully" do
         expect(violations_for(:float, "3.14")).to be_empty
         expect(violations_for(:float, "1e5")).to be_empty
@@ -286,6 +364,10 @@ RSpec.describe Weft::Resolver do
         expect(violations_for(:string, %w[a b])).not_to be_empty
         expect(violations_for(:string, { "k" => "v" })).not_to be_empty
         expect(violations_for(:string, "plain")).to be_empty
+        %i[integer float decimal].each do |type|
+          expect(violations_for(type, ["1"])).not_to be_empty, type.to_s
+          expect(violations_for(type, { "a" => "1" })).not_to be_empty, type.to_s
+        end
       end
 
       it "refuses a uuid-typed value that is not a uuid, in either case" do
