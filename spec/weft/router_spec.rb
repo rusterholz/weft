@@ -3281,6 +3281,52 @@ RSpec.describe Weft::Router do
     end
   end
 
+  describe "a typed wire value the type cannot take" do
+    let!(:pager_card) do # rubocop:disable RSpec/LetSetup
+      Class.new(Weft::Component) do
+        def self.name = "EncodingPager"
+        param :page, type: :integer, default: 1
+
+        def build(attributes = {})
+          super
+          div(class: "page") { text_node params.page.to_s }
+        end
+      end
+    end
+
+    before { allow(Weft.logger).to receive(:error) }
+
+    [true, false].each do |strict|
+      %w[page=%FF page[]=%FF page[a]=%FF].each do |query|
+        it "answers 400 to ?#{query} with strict_params #{strict}, and nothing fails on the way" do
+          Weft.configuration.strict_params = strict
+
+          get "/_components/encoding_pager?#{query}"
+
+          expect(last_response.status).to eq(400)
+          expect(Weft.logger).not_to have_received(:error)
+        end
+      end
+    end
+
+    it "answers 400 to a collection where a number was declared, and nothing fails on the way" do
+      get "/_components/encoding_pager?page[]=1"
+
+      expect(last_response.status).to eq(400)
+      expect(Weft.logger).not_to have_received(:error)
+    end
+
+    it "falls to the default for a collection when strictness is off, as ActiveModel reads it as nil" do
+      Weft.configuration.strict_params = false
+
+      get "/_components/encoding_pager?page[]=7"
+
+      expect(last_response.status).to eq(200)
+      expect(last_response.body).to include('<div class="page">1</div>')
+      expect(Weft.logger).not_to have_received(:error)
+    end
+  end
+
   # A request nothing could parse, which is a different failure from a param
   # whose value a declared type refused: there is no key to name and no value
   # to hand back, because the query string never became keys and values at all.

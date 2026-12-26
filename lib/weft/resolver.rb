@@ -58,9 +58,10 @@ module Weft
 
       private
 
-      # The wire's contribution for one key, or nil where it made none —
+      # The wire's contribution for one key, or nil where it made none:
       # absent, blank, or unrepresentable, the last of which also lodges a
-      # violation on the way past.
+      # violation on the way past. Bytes that aren't text are unrepresentable
+      # in either mode, as Rails answers them before ActiveModel ever could.
       def wire_value(params, name, meta, violations)
         raw = fetch_raw(params, name)
         return nil if raw.nil?
@@ -69,7 +70,7 @@ module Weft
         return raw unless type
 
         strict = strict?(meta)
-        return type.cast(raw, strict: strict) if !strict || type.represents?(raw)
+        return type.cast(raw, strict: strict) if type.readable?(raw) && (!strict || type.represents?(raw))
 
         violations << Violation.new(name, raw, meta[:type])
         nil
