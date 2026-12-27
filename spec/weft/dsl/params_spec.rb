@@ -971,6 +971,78 @@ RSpec.describe Weft::DSL::Params do
       end
     end
 
+    it "says a whole number past 64 bits does not fit, rather than that it is not one" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "OversizeProbe"
+        param :probe, type: :integer
+      end
+
+      expect { build(klass, { "probe" => "9" * 20 }) }.
+        to raise_error(Weft::InvalidParamValue, /which does not fit in a 64-bit integer/)
+      expect { build(klass, { "probe" => "wombat" }) }.
+        to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
+      expect { build(klass, { "probe" => "\0 42" }) }.
+        to raise_error(Weft::InvalidParamValue, /which is not a whole number/)
+    end
+
+    it "says a collection is not a single value, whatever the declared type" do
+      %i[integer float decimal boolean uuid string].each do |type|
+        klass = Class.new(Weft::Component) do
+          def self.name = "CollectionRefusal"
+          param :probe, type: type
+        end
+
+        expect { build(klass, { "probe" => ["1"] }) }.
+          to raise_error(Weft::InvalidParamValue, /which is not a single value/), type.to_s
+      end
+    end
+
+    it "says a value that is not valid UTF-8 is not valid UTF-8, whatever its type" do
+      %i[integer uuid].each do |type|
+        klass = Class.new(Weft::Component) do
+          def self.name = "EncodingRefusal"
+          param :probe, type: type
+        end
+
+        expect { build(klass, { "probe" => "\xFF" }) }.
+          to raise_error(Weft::InvalidParamValue, /"\\xFF" for :probe, which is not valid UTF-8/), type.to_s
+      end
+    end
+
+    it "quotes the start of an oversized value and its length, not the whole of it" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "LongRefusal"
+        param :probe, type: :integer
+      end
+
+      message = begin
+        build(klass, { "probe" => "1" * 4_000_000 })
+      rescue Weft::InvalidParamValue => e
+        e.message
+      end
+
+      expect(message).to include(%("#{'1' * 32}..." (4000000 characters) for :probe))
+      expect(message.length).to be < 200
+    end
+
+    it "quotes the start of an oversized collection and its length, not the whole of it" do
+      klass = Class.new(Weft::Component) do
+        def self.name = "LongCollection"
+        param :probe, type: :integer
+      end
+
+      [["1" * 100_000], { "a" => { "b" => "1" * 100_000 } }].each do |raw|
+        message = begin
+          build(klass, { "probe" => raw })
+        rescue Weft::InvalidParamValue => e
+          e.message
+        end
+
+        expect(message).to include("#{raw.inspect[0, 32]}... (#{raw.inspect.length} characters) for :probe")
+        expect(message.length).to be < 200
+      end
+    end
+
     it "answers 400, since the request is unreadable rather than unacceptable" do
       klass = Class.new(Weft::Component) do
         def self.name = "StatusBuild"
